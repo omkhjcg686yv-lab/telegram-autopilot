@@ -72,7 +72,11 @@ class Autopilot:
         self.policy = policy
         self.persona = persona
         self.state = state
-        self.allowlist = Allowlist(settings.allowlist)
+        self.allowlist = Allowlist(
+            settings.allowlist,
+            everyone=settings.allowlist_all,
+            blocked=settings.blocklist,
+        )
         self.topics: tuple[str, ...] = tuple(persona.avoid_topics) + tuple(settings.extra_avoid_topics)
         self.buffer = MergeBuffer(settings.merge_window_seconds)
         self.client: TelegramClient | None = None
@@ -127,7 +131,12 @@ class Autopilot:
             else:
                 log.warning("event=model_not_configured replies_disabled=true")
 
-        if not self.allowlist:
+        if self.allowlist.everyone:
+            log.warning(
+                "event=allowlist_everyone action=replies_to_any_real_user blocklist=%s",
+                len(self.allowlist.blocked),
+            )
+        elif not self.allowlist:
             log.warning("event=allowlist_empty action=no_replies every private message will be ignored")
         if not self.settings.enabled:
             log.warning("event=autopilot_disabled_by_env")
@@ -141,6 +150,8 @@ class Autopilot:
             "bot_started",
             account=self.state.bot_account,
             allowlist=len(self.allowlist),
+            everyone=self.allowlist.everyone,
+            blocklist=len(self.allowlist.blocked),
             cooldown=self.settings.cooldown_seconds,
             hourly_cap=self.settings.hourly_cap,
         )
@@ -190,7 +201,7 @@ class Autopilot:
             )
             decision = classify(incoming, self.allowlist, self.topics)
             if not decision.ok:
-                if decision.reason in {"not_allowlisted", "sender_is_bot", "telegram_service"}:
+                if decision.reason in {"not_allowlisted", "blocklisted", "sender_is_bot", "telegram_service"}:
                     log_event(
                         log,
                         "decision",

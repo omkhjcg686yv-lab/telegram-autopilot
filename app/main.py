@@ -91,6 +91,11 @@ async def amain() -> None:
     )
 
     log_event(log, "service_started", **settings.describe())
+    if settings.allowlist_all:
+        log.warning(
+            "event=allowlist_everyone action=replies_to_any_real_user blocklist=%s",
+            len(settings.blocklist),
+        )
     if flow.configured():
         log.info("event=session_found starting_userbot")
         start_bot()

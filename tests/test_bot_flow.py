@@ -285,6 +285,54 @@ class BotFlowTests(unittest.IsolatedAsyncioTestCase):
         await self._flush()
         self.assertEqual(self.client.sent, [])
 
+    async def test_everyone_mode_answers_a_stranger(self):
+        self.settings = make_settings(
+            self.data_dir,
+            ALLOWLIST="*",
+            MERGE_WINDOW_SECONDS="0",
+            MIN_DELAY_SECONDS="0",
+            MAX_DELAY_SECONDS="0",
+            DELAY_PER_CHAR_SECONDS="0",
+        )
+        self.bot = Autopilot(
+            self.settings,
+            self.store,
+            self.policy,
+            Persona(name="عمر"),
+            self.state,
+            client_factory=lambda _session: self.client,
+            brain=FakeBrain(BrainDecision("reply", "أهلاً")),
+        )
+        await self._start()
+        await self.bot._on_incoming(FakeEvent(FakeSender(4242, None), "السلام عليكم"))
+        await self._flush()
+        self.assertEqual(self.client.sent, [(CHAT, "أهلاً")])
+
+    async def test_everyone_mode_still_obeys_the_blocklist(self):
+        self.settings = make_settings(
+            self.data_dir,
+            ALLOWLIST="*",
+            BLOCKLIST="mona",
+            MERGE_WINDOW_SECONDS="0",
+            MIN_DELAY_SECONDS="0",
+            MAX_DELAY_SECONDS="0",
+            DELAY_PER_CHAR_SECONDS="0",
+        )
+        self.bot = Autopilot(
+            self.settings,
+            self.store,
+            self.policy,
+            Persona(name="عمر"),
+            self.state,
+            client_factory=lambda _session: self.client,
+            brain=FakeBrain(BrainDecision("reply", "أهلاً")),
+        )
+        await self._start()
+        await self.bot._on_incoming(FakeEvent(FakeSender(4243, "mona"), "السلام عليكم"))
+        await self._flush()
+        self.assertEqual(self.client.sent, [])
+        self.assertEqual(self.state.skipped, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -100,6 +100,8 @@ class Settings:
     log_level: str
     extra_avoid_topics: tuple[str, ...] = ()
     reply_parts: int = 2
+    allowlist_all: bool = False
+    blocklist: tuple[str, ...] = ()
 
     @property
     def session_path(self) -> Path:
@@ -117,6 +119,8 @@ class Settings:
         """Safe-to-log view: never includes secrets."""
         return {
             "allowlist_count": len(self.allowlist),
+            "allowlist_all": self.allowlist_all,
+            "blocklist_count": len(self.blocklist),
             "cooldown_seconds": self.cooldown_seconds,
             "hourly_cap": self.hourly_cap,
             "takeover_minutes": self.takeover_minutes,
@@ -147,6 +151,10 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     min_delay = _float(env, "MIN_DELAY_SECONDS", 4.0, minimum=0.0)
     max_delay = _float(env, "MAX_DELAY_SECONDS", 25.0, minimum=min_delay)
 
+    parsed_allowlist = parse_allowlist(_raw(env, "ALLOWLIST"))
+    allowlist_all = "*" in parsed_allowlist
+    allowlist = tuple(entry for entry in parsed_allowlist if entry != "*")
+
     return Settings(
         api_id=_int(env, "API_ID", 0, minimum=1),
         api_hash=_raw(env, "API_HASH"),
@@ -154,7 +162,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         openai_api_key=_raw(env, "OPENAI_API_KEY"),
         openai_base_url=_raw(env, "OPENAI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/"),
         openai_model=_raw(env, "OPENAI_MODEL", "gemini-2.0-flash"),
-        allowlist=parse_allowlist(_raw(env, "ALLOWLIST")),
+        allowlist=allowlist,
         cooldown_seconds=_int(env, "COOLDOWN_SECONDS", 120, minimum=0),
         hourly_cap=_int(env, "HOURLY_CAP", 20, minimum=1),
         takeover_minutes=_int(env, "TAKEOVER_MINUTES", 120, minimum=1),
@@ -171,4 +179,6 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         log_level=_raw(env, "LOG_LEVEL", "INFO").upper() or "INFO",
         extra_avoid_topics=parse_topics(_raw(env, "DO_NOT_ANSWER")),
         reply_parts=_int(env, "REPLY_PARTS", 2, minimum=1),
+        allowlist_all=allowlist_all,
+        blocklist=parse_allowlist(_raw(env, "BLOCKLIST")),
     )

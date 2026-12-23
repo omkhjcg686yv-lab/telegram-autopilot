@@ -225,6 +225,8 @@ def create_app(settings: Settings, flow: SetupFlow, state: RuntimeState) -> Fast
             "enabled": settings.enabled,
             "model_ready": settings.model_ready,
             "allowlist_count": len(settings.allowlist),
+            "allowlist_all": settings.allowlist_all,
+            "blocklist_count": len(settings.blocklist),
             "bot_running": state.bot_running,
             "bot_account": state.bot_account,
             "replies_sent": state.replies_sent,

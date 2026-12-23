@@ -107,5 +107,37 @@ class DoNotAnswerTests(unittest.TestCase):
         self.assertIsNotNone(find_avoid_topic("is this an ai?", ["ai"]))
 
 
+class EveryoneModeTests(unittest.TestCase):
+    """ALLOWLIST=* : every real user, minus the blocklist."""
+
+    def test_star_answers_an_unknown_user(self):
+        allow = Allowlist([], everyone=True)
+        decision = classify(msg(sender_id=4242, sender_username=None), allow, ())
+        self.assertTrue(decision.ok, decision.reason)
+
+    def test_star_still_drops_bots_groups_and_service_accounts(self):
+        allow = Allowlist([], everyone=True)
+        self.assertEqual(classify(msg(sender_is_bot=True), allow, ()).reason, "sender_is_bot")
+        self.assertEqual(
+            classify(msg(chat_is_private=False, chat_is_group=True), allow, ()).reason, "not_private_chat"
+        )
+        self.assertEqual(classify(msg(sender_id=777000), allow, ()).reason, "telegram_service")
+
+    def test_blocklist_by_username_and_id(self):
+        allow = Allowlist([], everyone=True, blocked=["@Mona", "4242"])
+        self.assertEqual(classify(msg(sender_username="mona"), allow, ()).reason, "blocklisted")
+        self.assertEqual(classify(msg(sender_id=4242, sender_username=None), allow, ()).reason, "blocklisted")
+        self.assertTrue(classify(msg(sender_username="ahmed"), allow, ()).ok)
+
+    def test_blocklist_wins_over_an_explicit_allowlist(self):
+        allow = Allowlist(["ahmed"], blocked=["ahmed"])
+        self.assertEqual(classify(msg(sender_username="ahmed"), allow, ()).reason, "blocklisted")
+
+    def test_empty_list_is_still_nobody(self):
+        allow = Allowlist([])
+        self.assertFalse(allow)
+        self.assertEqual(classify(msg(), allow, ()).reason, "allowlist_empty")
+
+
 if __name__ == "__main__":
     unittest.main()

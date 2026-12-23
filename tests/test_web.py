@@ -61,6 +61,7 @@ class WebTests(unittest.TestCase):
     def test_status_has_no_secrets(self):
         payload = self.client.get("/status").json()
         self.assertIn("configured", payload)
+        self.assertIn("allowlist_all", payload)
         self.assertFalse(payload["configured"])
         body = str(payload)
         self.assertNotIn(TOKEN, body)

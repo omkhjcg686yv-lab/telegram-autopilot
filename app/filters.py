@@ -59,26 +59,54 @@ class Decision:
     reason: str
 
 
-class Allowlist:
-    """Usernames and numeric ids that may receive replies."""
+def _clean_entries(entries: Iterable[str]) -> tuple[str, ...]:
+    return tuple(
+        dict.fromkeys(
+            entry.strip().lower().lstrip("@")
+            for entry in entries
+            if entry and entry.strip() and entry.strip() != "*"
+        )
+    )
 
-    def __init__(self, entries: Iterable[str]):
-        self.entries = tuple(dict.fromkeys(e.strip().lower().lstrip("@") for e in entries if e and e.strip()))
+
+class Allowlist:
+    """Who may receive replies.
+
+    Either an explicit list of usernames / numeric ids, or `everyone=True`
+    (ALLOWLIST=*), which admits any real user except the blocklist.
+    """
+
+    def __init__(
+        self,
+        entries: Iterable[str] = (),
+        everyone: bool = False,
+        blocked: Iterable[str] = (),
+    ) -> None:
+        self.entries = _clean_entries(entries)
+        self.blocked = _clean_entries(blocked)
+        self.everyone = bool(everyone)
 
     def __len__(self) -> int:
         return len(self.entries)
 
     def __bool__(self) -> bool:
-        return bool(self.entries)
+        return self.everyone or bool(self.entries)
+
+    @staticmethod
+    def _matches(values: tuple[str, ...], sender_id: int, username: str | None) -> bool:
+        if str(sender_id) in values:
+            return True
+        return bool(username and username.strip().lower().lstrip("@") in values)
+
+    def is_blocked(self, sender_id: int, username: str | None) -> bool:
+        return self._matches(self.blocked, sender_id, username)
 
     def allows(self, sender_id: int, username: str | None) -> bool:
-        if not self.entries:
+        if self.is_blocked(sender_id, username):
             return False
-        if str(sender_id) in self.entries:
+        if self.everyone:
             return True
-        if username and username.strip().lower().lstrip("@") in self.entries:
-            return True
-        return False
+        return self._matches(self.entries, sender_id, username)
 
 
 def find_avoid_topic(text: str, topics: Iterable[str]) -> str | None:
@@ -118,6 +146,8 @@ def classify(message: IncomingMessage, allowlist: Allowlist, topics: Iterable[st
         return Decision(False, "no_text")
     if not allowlist:
         return Decision(False, "allowlist_empty")
+    if allowlist.is_blocked(message.sender_id, message.sender_username):
+        return Decision(False, "blocklisted")
     if not allowlist.allows(message.sender_id, message.sender_username):
         return Decision(False, "not_allowlisted")
     topic = find_avoid_topic(message.text, topics)
