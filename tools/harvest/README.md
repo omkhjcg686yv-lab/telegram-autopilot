@@ -37,6 +37,10 @@ was not touched.
 | `harvest.py` | the harvest: `login`, `preflight`, `run`, `status` |
 | `dryrun.py` | fake-client test suite, 12 scenarios, no network |
 | `estimate.py` | how long N items take at a given pacing |
+| `channel_harvest.py` | copies a public channel's audio/video into the bot in paced batches, resumable (26 Dec: the Husary run) |
+| `fix_missing.py` | forwards the media the ascending cursor skipped (the oldest ids), chunk by chunk, until the missing list is empty |
+| `recheck.py` | presses the real inline callbacks (reciter, section, surah, play, رجوع) and proves from the merged seed which reciter a played item belongs to |
+| `logout_final.py` | logs the session out server-side, then deletes the local session and pending-login files, keeping state and logs |
 | `state.json` | created by a run: what was collected/forwarded (resume file) |
 | `harvest.log` | created by a run: one line per tap, item, skip, forward, flood |
 | `minshawi_harvest.session` | **the session file. One known path.** Deleted by the script at the end of a successful run. If a run stops early, it stays so the resume can use it; delete this one file when the harvest is over. |
@@ -140,6 +144,44 @@ do not go below 5 s.
    every forward fails with `CHAT_FORWARDS_RESTRICTED` and the run stops after
    5. The fallback would be download-and-re-upload, which needs bandwidth and
    disk and is deliberately not implemented.
+
+## recheck.py - the regression checker worth keeping
+
+`recheck.py` is the one to run after any change to the محافل section. It walks
+the section the way a person does - القراء, then a reciter, then a section, then
+a surah, then play - and after each press it prints the message text, the button
+rows it actually got, and for media the `file_unique_id` together with the
+reciter the merged seed says that id belongs to. A wrong attribution therefore
+shows up as `uid_reciter` disagreeing with the reciter screen it came from,
+which is exactly the failure it was written to catch.
+
+What it needs:
+
+- `harvest.py` beside it: it does `sys.path.insert(0, '/workspace/minshawi-harvest')`
+  and `import harvest as H` for the client, the log and `menu_buttons`.
+- The merged seed at `/workspace/minshawi-harvest/mahfil_seed_merged.json`,
+  in the per-item-reciter shape (`version` and `items`, each item carrying
+  `reciter`). It indexes the seed by normalised title and by
+  `file_unique_id` at import time.
+- A live logged-in session for the account that owns the destination bot. It
+  is read-only in intent: button presses, one play, one small download.
+
+The same three assumptions hold for `channel_harvest.py`, `fix_missing.py` and
+`logout_final.py`: they are the scripts that ran from `/workspace/minshawi-harvest`
+on 26 Dec and are kept byte for byte as the record of that run, so they expect
+that working directory and `harvest.py` beside them rather than being run from
+inside this repo.
+
+Two notes for reuse with a new reciter:
+
+- `channel_harvest.py` tags the destination with `/mahfil_section <section>`
+  before forwarding. Since 26 Dec the bot also takes `/mahfil_reciter <slug>`
+  (`minshawi`, `husary`), which decides which reciter new imports are
+  attributed to; set it before a run so the copies land under the right reciter
+  rather than the default one.
+- The bot now browses as reciters, then sections, then surahs, so a channel run
+  for a third reciter needs a reciter entry in `bot/content/seed_mahafil.py`
+  before its items can be browsed as their own.
 
 ## Known limits
 
